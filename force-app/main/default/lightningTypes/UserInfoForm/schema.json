@@ -1,0 +1,5 @@
+{
+    "title": "User Info Form",
+    "description": "Prefilled editable form — 7 user fields from MessagingSession context variables",
+    "lightning:type": "@apexClassType/c__AgentInputController$UserInfoForm"
+}

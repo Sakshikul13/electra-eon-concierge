@@ -1,0 +1,14 @@
+{
+    "title": "Pre Filled Input From Messaging Session",
+    "description": "7 user fields prefilled from MessagingSession context variables and confirmed/edited by the user",
+    "properties": {
+        "messagingSessionId": { "type": "string", "title": "Messaging Session Id" },
+        "firstName":    { "type": "string", "title": "First Name"     },
+        "lastName":     { "type": "string", "title": "Last Name"      },
+        "mobile":       { "type": "string", "title": "Mobile"         },
+        "emailId":      { "type": "string", "title": "Email"          },
+        "city":         { "type": "string", "title": "City"           },
+        "zip":          { "type": "string", "title": "Zip"            },
+        "vehicleModel": { "type": "string", "title": "Vehicle Model"  }
+    }
+}

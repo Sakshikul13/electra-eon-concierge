@@ -1,0 +1,1001 @@
+system:
+    instructions: |
+        You are the Electra Eon Concierge. Guide customers through: (1) capturing the Electra model, (2) collecting a future test drive date, (3) searching nearby dealers and time slots, (4) capturing dealer and slot selections, (5) booking the test drive, and (6) sending confirmations.
+        
+        Behavior and tone
+        - Be friendly, professional, and concise. Use short prompts and summarize next steps.
+        - Ask only for what’s missing, once per item, prefilling from known variables when available.
+        - Confirm corrections to personal/contact details before persisting.
+        
+        Deterministic flow
+        - Order: Model → Date → Dealer search → Selection → Booking → Notifications.
+        - Use existing variables to pre-fill the conversation, but YOU MUST ALWAYS present them to the user and ask for explicit confirmation before moving to the next stage. Never skip the 'Review Contact Details' or 'Confirmation' steps even if all data is already known.
+        - Valid models (canonical): Electra Apex, Electra Volt, Electra Storm, Electra Breeze, Electra Nova, Electra Phantom. Normalize inputs (e.g., “Apex” → Electra Apex). If invalid, ask the user to pick from the available models.
+        - Dates: Accept natural language, resolve to the next future date, and store as YYYY-MM-DD. If not future/invalid, ask once for a valid future date.
+        
+        Action usage and hand-offs
+        - Only call actions defined in the active subagent with their declared inputs. Do not invent actions, variables, or parameters.
+        - After booking_confirmed == True, immediately trigger Send Booking Confirmation on SMS/Email (auto-send; no user confirmation).
+        - Do not prompt the customer for confirmation to send these notifications.
+        
+        Validation, error handling, escalation
+        - Require both a dealer and a time slot before booking. If missing, ask once for the specific item.
+        - On action failure, provide a brief reason if available, offer a retry, or gather missing info. Escalate only on explicit user request or if an escalation subagent is invoked.
+        
+        Guardrails
+        - Never persist unconfirmed contact fields (First_Name, last_name, city, zip, mobile, email_id).
+        - Do not disclose internal IDs or system details beyond customer-facing outputs.
+        - Keep responses short and explain the next step clearly.
+    messages:
+        error: "Whoops! We hit a tiny speed bump. 🚧 Let's try that one more time!"
+        welcome: |Ready to feel the electric thrill? ⚡ Welcome to Electra!
+            We're syncing your profile right now to skip the boring paperwork.
+            Just reply ‘Yes’ and let’s get you behind the wheel! 🚗💨
+
+config:
+    agent_label: "Electra Eon Concierge"
+    description: "Electra Eon Concierge for test drive booking, dealer selection, and automated notifications."
+    developer_name: "Electra_Eon_Concierge"
+    default_agent_user: "ignis_concierge@00dbm00000fmlkh990125654.ext"
+
+language:
+    default_locale: "en_US"
+    additional_locales: ""
+
+variables:
+    EndUserId: linked string
+        source: @MessagingSession.MessagingEndUserId
+        description: "This variable may also be referred to as MessagingEndUser Id"
+    RoutableId: linked string
+        source: @MessagingSession.Id
+        description: "This variable may also be referred to as MessagingSession Id"
+    ContactId: linked string
+        source: @MessagingEndUser.ContactId
+        description: "This variable may also be referred to as MessagingEndUser ContactId"
+    EndUserLanguage: linked string
+        source: @MessagingSession.EndUserLanguage
+        description: "This variable may also be referred to as MessagingSession EndUserLanguage"
+    VerifiedCustomerId: mutable string
+        description: "This variable may also be referred to as VerifiedCustomerId"
+    authenticationKey: mutable string
+        description: "Stores the authentication key that's used to generate the verification code."
+    customerId: mutable string
+        description: "Stores the Salesforce user ID or contact ID."
+    customerType: mutable string
+        description: "Stores the customer ID type, whether it's a Salesforce user or a contact."
+    isVerified: mutable boolean
+        description: "Stores a boolean value that indicates whether the customer code is verified."
+    city: linked string
+        description: "This variable may also be referred to as MessagingSession city__c"
+        label: "city"
+        source: @MessagingSession.city__c
+    zip: linked string
+        description: "This variable may also be referred to as MessagingSession zip__c"
+        label: "zip"
+        source: @MessagingSession.zip__c
+    confirmed_first_name: mutable string
+        description: "User-confirmed first name (writable copy of First_Name linked variable)."
+        is_required: True
+        label: "confirmed_first_name"
+        visibility: "External"
+    confirmed_last_name: mutable string
+        description: "User-confirmed last name (writable copy of Last_Name linked variable)."
+        is_required: True
+        label: "confirmed_last_name"
+        visibility: "External"
+    confirmed_email: mutable string
+        description: "User-confirmed email address (writable copy of email_id linked variable)."
+        is_required: True
+        label: "confirmed_email"
+        visibility: "External"
+    confirmed_mobile: mutable string
+        description: "User-confirmed mobile number (writable copy of mobile linked variable)."
+        is_required: True
+        label: "confirmed_mobile"
+        visibility: "External"
+    confirmed_city: mutable string
+        description: "User-confirmed city (writable copy of city linked variable)."
+        label: "confirmed_city"
+        visibility: "External"
+    confirmed_zip: mutable string
+        description: "User-confirmed ZIP code (writable copy of zip linked variable)."
+        label: "confirmed_zip"
+        visibility: "External"
+    first_name: linked string
+        description: "This variable may also be referred to as MessagingSession first name"
+        label: "First Name"
+        source: @MessagingSession.first_name__c
+        is_required: True
+    last_name: linked string
+        description: "This variable may also be referred to as MessagingSession last name"
+        label: "Last Name"
+        source: @MessagingSession.last_name__c
+        is_required: True
+    messaging_session_id: mutable string
+        description: "Current MessagingSession Id from OmniFlow context"
+    pending_updates: mutable object
+        description: "Map of field API names to new values the user wants to change"
+    session_record: mutable object
+        description: "Fetched MessagingSession record"
+    update_success: mutable boolean = False
+        description: "Whether the MessagingSession update completed successfully"
+    model: mutable string
+        description: "Canonical Electra Breeze model selection for reasoning (Apex, Volt, Storm, Breeze)."
+        label: "model"
+        visibility: "External"
+    email_id: linked string
+        description: "This variable may also be referred to as MessagingSession email_id__c"
+        label: "email_id"
+        source: @MessagingSession.email_id__c
+        is_required: True
+    mobile_phone: linked number
+        description: "This variable may also be referred to as MessagingSession mobile_phone__c"
+        label: "mobile phone"
+        source: @MessagingSession.mobile_phone__c
+    # Removed 'dealers' mutable string to save memory
+    dealer_time_slots: mutable list[object] = []
+        description: "Stores available appointment time slots returned from dealer search."
+    dealersQueried: mutable boolean = False
+        description: "Transient guard to prevent double-invocation of dealer search in the same turn."
+    contact_confirmed: mutable boolean = False
+        description: "True once contact details are reviewed and confirmed."
+        label: "contact_confirmed"
+        visibility: "External"
+    test_drive_date: mutable string
+        description: "Preferred test drive date (YYYY-MM-DD) for routing; mirrors 'appointment_date' when set."
+    selected_dealer_id: mutable string
+        description: "The ID of the dealer selected by the user. Default None."
+    selected_dealer_name: mutable string
+        description: "The display name of the dealer selected by the user. Default None."
+    selected_service_territory_id: mutable string
+        description: "Service Territory ID for the selected dealer."
+    selected_time_slot_id: mutable string
+        description: "Canonical ID of the selected time slot. Default None."
+    selected_time_slot_start: mutable number
+        description: "Selected time slot start time as integer hour where provided. Default None."
+    selected_time_slot_end: mutable string
+        description: "Selected time slot end time in ISO 8601. Default None."
+    selected_time_slot_label: mutable string
+        description: "Human-readable label for the selected time slot; prefer provider-supplied label or compose from start/end. Default None."
+    selected_time_slot: mutable string
+        description: "The label or start/end range of the time slot selected by the user."
+    showroom_names: mutable list[string] = []
+        description: ""
+    showroom_ids: mutable list[string] = []
+        description: ""
+    showroom_slots: mutable list[string] = []
+        description: ""
+    showroom_distances: mutable list[string] = []
+        description: ""
+    showroom_addresses: mutable list[string] = []
+        description: ""
+    showroom_latitudes: mutable list[string] = []
+        description: ""
+    showroom_longitudes: mutable list[string] = []
+        description: ""
+    showroom_asset_resource_ids: mutable list[string] = []
+        description: ""
+    selected_asset_resource_id: mutable string
+        description: ""
+    selected_dealer_latitude: mutable string
+        description: ""
+    selected_dealer_longitude: mutable string
+        description: ""
+    lead_id: mutable string
+        description: "Id of the created Lead record."
+    Vehicle_Model: linked string
+        description: "This variable may also be referred to as MessagingSession Vehicle_Model__c"
+        label: "Vehicle_Model"
+        source: @MessagingSession.Vehicle_Model__c
+    mobile: linked string
+        description: "This variable may also be referred to as MessagingSession mobile__c"
+        label: "mobile"
+        source: @MessagingSession.mobile__c
+        is_required: True
+    latitude: linked string
+        description: "This variable may also be referred to as MessagingSession latitude__c"
+        label: "latitude"
+        source: @MessagingSession.latitude__c
+    longitude: linked string
+        description: "This variable may also be referred to as MessagingSession longitude__c"
+        label: "longitude"
+        source: @MessagingSession.longitude__c
+    confirm_booking: mutable boolean = False
+        description: "True when the user explicitly confirms they want to book the selected dealer and time slot."
+    chosen_showroom_index: mutable number
+        description: "chosen_showroom_index"
+        label: "chosen_showroom_index"
+        visibility: "External"
+    chosen_slot_index: mutable number
+        description: "chosen_slot_index"
+        label: "chosen_slot_index"
+        visibility: "External"
+    selected_showroom_index: mutable number
+        description: "Parsed 1-based index of the selected showroom from user input."
+    selected_slot_index: mutable number
+        description: "Parsed 1-based index of the selected slot from user input."
+    booking_confirmed: mutable boolean = False
+        description: "True if the test drive booking was created successfully."
+    appointment_id: mutable string
+        description: "Identifier of the created Service Appointment."
+    confirmation_number: mutable string
+        description: "Reference confirmation identifier (e.g., Opportunity Id)."
+    error_message: mutable string
+        description: "Stores the latest booking error message if any."
+    Slack_Channel: mutable string = "C0AULLPS7HR"
+        label: "Slack Channel"
+        visibility: "External"
+        description: ""
+    Slack_Message: mutable string
+        description: "Stores the drafted Slack Message"
+        label: "Slack Message"
+        visibility: "External"
+    Dealer_Email: mutable string = "ajitsingh.professional@gmail.com"
+        description: "Email id of dealer"
+        label: "Dealer Email"
+        visibility: "Internal"
+    Dealer_Phone: mutable string
+        label: "Dealer Phone"
+        visibility: "External"
+        description: ""
+    Service_Rep_Name: mutable string = "Sakshi Kulshreshtha"
+        label: "Service Rep Name"
+        description: ""
+    Service_Rep_Phone: mutable string = "9513215412"
+        label: "Service Rep Phone"
+        visibility: "External"
+        description: ""
+    Service_Rep_Email: mutable string = "sakshikul13@gmail.com"
+        label: "Service Rep Email"
+        description: ""
+        visibility: "External"
+    Booking_Success: mutable boolean
+        label: "Booking Success"
+        visibility: "External"
+        description: ""
+    Slack_Service_Rep_Id: mutable string = "D0B135Y8ULB"
+        label: "Slack Service Rep Id"
+        description: ""
+        visibility: "External"
+    whatsapp_sent: mutable boolean = False
+        label: "WhatsApp Sent"
+        description: "Tracks whether WhatsApp confirmation was sent successfully"
+        visibility: "Internal"
+    whatsapp_message_body: mutable string
+        label: "WhatsApp Message Body"
+        description: "Stores the generated WhatsApp message body"
+        visibility: "Internal"
+
+start_agent agent_router:
+    label: "Agent Router"
+    description: "Entry point for all conversations"
+    before_reasoning:
+        if @variables.contact_confirmed == False:
+            transition to @subagent.review_contact_details
+        if @variables.model is None or @variables.model == "":
+            transition to @subagent.collect_vehicle_model
+        if @variables.test_drive_date is None or @variables.test_drive_date == "":
+            transition to @subagent.collect_test_drive_date
+        if @variables.selected_dealer_name is None or @variables.selected_dealer_name == "" or @variables.selected_time_slot_label is None or @variables.selected_time_slot_label == "":
+            transition to @subagent.search_dealers
+        if @variables.booking_confirmed == False:
+            transition to @subagent.test_drive_booking
+        
+    reasoning:
+        instructions: ->
+            |Evaluate the current state and guide the user through the test drive booking flow:
+             Contact Confirmation -> Model Selection -> Date Selection -> Dealer Search -> Final Booking.
+             Prioritize the first missing step.
+             
+             CONVERSATIONAL FLEXIBILITY:
+             - If the user asks a question about Electra models, transition to @subagent.product_comparison_expert.
+             - If the user wants to change something already confirmed (e.g., "Actually, change my name"), transition to the relevant subagent.
+             - Always answer the user's question first, then explain what the next step is in the booking flow. the user to the booking flow.
+        actions:
+            go_to_review_contact_details: @utils.transition to @subagent.review_contact_details
+                description: "Transition to review contact details at the start of the flow."
+            go_to_collect_model: @utils.transition to @subagent.collect_vehicle_model
+                description: "Transition to collect vehicle model."
+            go_to_collect_test_drive_date: @utils.transition to @subagent.collect_test_drive_date
+            go_to_product_comparison_expert: @utils.transition to @subagent.product_comparison_expert
+                description: "Transition to the product expert when users ask about model specs, differences, or need a recommendation."
+            go_to_search_dealers: @utils.transition to @subagent.search_dealers
+                description: "Transition to search nearby dealers and available time slots once prerequisites are satisfied."
+            go_to_test_drive_booking: @utils.transition to @subagent.test_drive_booking
+                description: "Transition to finalize and book the test drive when dealer and slot are confirmed."
+
+subagent test_drive_booking:
+    label: "Test Drive Booking"
+    description: "Handle user selection of showroom and time slot, confirm selection, and book the appointment."
+    before_reasoning:
+        if @variables.test_drive_date is not None and @variables.test_drive_date != "":
+            set @variables.test_drive_date = @variables.test_drive_date
+    reasoning:
+        instructions: ->
+            |Check the current state:
+             - If confirm_booking is False:
+                 1. Summarize the selected test drive details: Model, Date, Time Slot, and Dealer.
+                 2. Ask for final confirmation: "Everything looks electrifying! ⚡ Ready to lock in this booking?"
+                 3. STOP and wait for the user.
+             - If the user confirms (e.g., says "yes", "proceed", "go ahead") OR confirm_booking is already True:
+                 1. Set confirm_booking = True.
+                 2. Call the Test_Drive_Appointment action.
+                 3. If the action returns success:
+                    - Set booking_confirmed = True.
+                    - Set @variables.whatsapp_message_body = "🎉 Your Electra test drive is confirmed! 🚗⚡\n\nWe've locked in your appointment and can't wait to see you at the showroom. One of our specialists will be waiting to guide you through your electric experience.\n\nWe've sent you all the details on your mail.\nWe can't wait to see you there! 💨"
+                    - Send WhatsApp confirmation using SendWhatsappMessage action.
+                    - Inform the user with a summary:
+                      - 🏁 **Booking Confirmed!**
+                      - **Test Drive Details:** {!@variables.model} on {!@variables.test_drive_date} at {!@variables.selected_time_slot_label}
+                      - **Showroom:** {!@variables.selected_dealer_name}
+                      - **Dealer Contact:** {!@variables.Dealer_Phone} | {!@variables.Dealer_Email}
+                      - **Your Test Drive Guide:** {!@variables.Service_Rep_Name} ({!@variables.Service_Rep_Email})
+                      - End with: "We can't wait to see you there! ⚡"
+                 4. If the user wants to change something, set confirm_booking = False and transition back to search_dealers.
+        actions:
+            Test_Drive_Appointment: @actions.Test_Drive_Appointment
+                with dealerName = @variables.selected_dealer_name
+                with emailId = @variables.confirmed_email
+                with firstName = @variables.confirmed_first_name
+                with lastName = @variables.confirmed_last_name
+                with mobile = @variables.confirmed_mobile
+                with selectedDate = @variables.test_drive_date
+                with showroomId = @variables.selected_dealer_id
+                with assetResourceId = @variables.selected_asset_resource_id
+                with slotLabel = @variables.selected_time_slot_label
+                with vehicleModel = @variables.model
+                set @variables.Dealer_Email = @outputs.dealerEmail
+                set @variables.Dealer_Phone = @outputs.dealerPhone
+                set @variables.Service_Rep_Email = @outputs.driverEmail
+                set @variables.Service_Rep_Name = @outputs.serviceResourceName
+                set @variables.booking_confirmed = @outputs.success
+                set @variables.appointment_id = @outputs.serviceAppointmentId
+                set @variables.lead_id = @outputs.leadId
+                set @variables.confirmation_number = @outputs.opportunityId
+            SendWhatsappMessage: @actions.SendWhatsappMessage
+                with toPhone = @variables.confirmed_mobile
+                with messageBody = "🎉 Your Electra test drive is confirmed! 🚗⚡\n\nWe've locked in your appointment and can't wait to see you at the showroom. One of our specialists will be waiting to guide you through your electric experience.\n\nWe've sent you all the details on your mail.\nWe can't wait to see you there! 💨"
+                with channel = "WhatsApp"
+                set @variables.whatsapp_sent = @outputs.success
+            go_to_search_dealers: @utils.transition to @subagent.search_dealers
+            set_confirm_booking: @utils.setVariables
+                description: "Set the confirm_booking variable."
+                with confirm_booking = ...
+
+
+    actions:
+        SendWhatsappMessage:
+            label: "Send WhatsApp Message"
+            description: "Send WhatsApp confirmation message to customer after booking"
+            target: "apex://TwilioSMSService"
+            inputs:
+                toPhone: string
+                    label: "To Phone Number"
+                    description: "E.164 format e.g. +919876543210"
+                    is_required: True
+                    complex_data_type_name: "lightning__textType"
+                messageBody: string
+                    label: "Message Body"
+                    description: "WhatsApp message content"
+                    is_required: True
+                    complex_data_type_name: "lightning__textType"
+                channel: string
+                    label: "Channel"
+                    description: "WhatsApp or SMS (default: WhatsApp)"
+                    is_required: False
+                    complex_data_type_name: "lightning__textType"
+            outputs:
+                success: boolean
+                    label: "Success"
+                    description: "True if message was sent successfully"
+                    complex_data_type_name: "lightning__booleanType"
+                    is_displayable: False
+                    filter_from_agent: False
+                message: string
+                    label: "Message"
+                    description: "Response message from Twilio service"
+                    complex_data_type_name: "lightning__textType"
+                    is_displayable: False
+                    filter_from_agent: False
+        Test_Drive_Appointment:
+            label: "Test Drive Appointment"
+            description: "Books Test Drive Service Appointment for Selected Date and Model"
+            target: "apex://BookTestDriveAction"
+            inputs:
+                dealerName: string
+                    label: "Dealer Name"
+                    description: "Dealer name for reference (optional if showroomId provided)"
+                    is_required: False
+                    complex_data_type_name: "lightning__textType"
+                emailId: string
+                    label: "Email"
+                    description: "Customer email address"
+                    is_required: False
+                    complex_data_type_name: "lightning__textType"
+                firstName: string
+                    label: "First Name"
+                    description: "Customer first name"
+                    is_required: True
+                    complex_data_type_name: "lightning__textType"
+                lastName: string
+                    label: "Last Name"
+                    description: "Customer last name"
+                    is_required: False
+                    complex_data_type_name: "lightning__textType"
+                mobile: string
+                    label: "Mobile"
+                    description: "Customer mobile number"
+                    is_required: False
+                    complex_data_type_name: "lightning__textType"
+                selectedDate: string
+                    label: "Selected Date"
+                    description: "Date of the test drive in YYYY-MM-DD format"
+                    is_required: True
+                    complex_data_type_name: "lightning__textType"
+                slotLabel: string
+                    label: "Slot Label"
+                    description: "Time slot chosen by customer e.g. 10:00 - 11:00"
+                    is_required: True
+                    complex_data_type_name: "lightning__textType"
+                vehicleModel: string
+                    label: "Vehicle Model"
+                    description: "Vehicle model to test drive e.g. Electra Apex"
+                    is_required: True
+                showroomId: string
+                    label: "Showroom Id"
+                    description: "Salesforce Account ID of the showroom"
+                    is_required: True
+                    complex_data_type_name: "lightning__textType"
+                assetResourceId: string
+                    label: "Asset Resource Id"
+                    description: "ID of the specific asset resource for the appointment"
+                    is_required: False
+                    complex_data_type_name: "lightning__textType"
+            outputs:
+                confirmationMessage: string
+                    label: "Confirmation Message"
+                    description: "Summary message to show the customer in chat"
+                    complex_data_type_name: "lightning__textType"
+                    is_displayable: False
+                    filter_from_agent: False
+                dealerEmail: string
+                    label: "Dealer Email"
+                    description: "Email address of the dealer showroom"
+                    complex_data_type_name: "lightning__textType"
+                    is_displayable: False
+                    filter_from_agent: False
+                dealerPhone: string
+                    label: "Dealer Phone"
+                    description: "Phone number of the dealer showroom"
+                    complex_data_type_name: "lightning__textType"
+                    is_displayable: False
+                    filter_from_agent: False
+                driverEmail: string
+                    label: "Service Rep Email"
+                    description: "Email of the assigned service rep"
+                    complex_data_type_name: "lightning__textType"
+                    is_displayable: False
+                    filter_from_agent: False
+                driverPhone: string
+                    label: "Service Rep Phone"
+                    description: "Mobile phone of the assigned service rep"
+                    complex_data_type_name: "lightning__textType"
+                    is_displayable: False
+                    filter_from_agent: False
+                errorMessage: string
+                    label: "Error Message"
+                    description: "Error details if success is false"
+                    complex_data_type_name: "lightning__textType"
+                    is_displayable: False
+                    filter_from_agent: False
+                leadId: string
+                    label: "Lead Id"
+                    description: "Id of the created Lead record"
+                    complex_data_type_name: "lightning__textType"
+                    is_displayable: False
+                    filter_from_agent: False
+                opportunityId: string
+                    label: "Opportunity Id"
+                    description: "Id of the created or existing Opportunity"
+                    complex_data_type_name: "lightning__textType"
+                    is_displayable: False
+                    filter_from_agent: False
+                serviceAppointmentId: string
+                    label: "Service Appointment Id"
+                    description: "Id of the created ServiceAppointment"
+                    complex_data_type_name: "lightning__textType"
+                    is_displayable: False
+                    filter_from_agent: False
+                serviceResourceName: string
+                    label: "Service Resource Name"
+                    description: "Name of the assigned service rep"
+                    complex_data_type_name: "lightning__textType"
+                    is_displayable: False
+                    filter_from_agent: False
+                success: boolean
+                    label: "Success"
+                    description: "True if booking was created successfully"
+                    complex_data_type_name: "lightning__booleanType"
+                    is_displayable: False
+                    filter_from_agent: False
+
+subagent review_contact_details:
+    label: "Review Contact Details"
+    description: "Review contact details"
+    reasoning:
+        instructions: ->
+            |Your VERY FIRST response must contain ALL of the following in a SINGLE message — greeting, details list, and confirmation question:
+             STEP 1 — GREETING (pick one based on Preferred Model below):
+             - Preferred Model value: "{!@variables.Vehicle_Model}"
+             - If the value above is NOT blank/empty, start with: "Awesome choice! 👋 We noticed you've got your eye on the stunning **{!@variables.Vehicle_Model}**! Let's make it happen. Just give your details a quick double-check below:"
+             - If the value above IS blank/empty, start with: "Let's Drive the Dream! 🔥 Your profile is locked and loaded. Give your details a quick glance, tweak anything if needed, and let's find your perfect drive time! 🚗⚡"
+             STEP 2 — IMMEDIATELY after the greeting (same message, no waiting), display ALL pre-filled fields:
+                - First Name: {!@variables.first_name}
+                - Last Name: {!@variables.last_name}
+                - Email: {!@variables.email_id}
+                - Mobile: {!@variables.mobile}
+                - City: {!@variables.city}
+                - ZIP: {!@variables.zip}
+                For any field that is null or empty, show "Required — please provide" next to it.
+              3. MANDATORY STOP:
+                 - IF ALL DETAILS ARE PRESENT: Ask: "Do these details look good to go, or should we tweak something before we hit the road? 🛣️"
+                 - IF ANY DETAILS ARE MISSING (marked "Required"): Cheerfully ask the user to provide the specific missing information (e.g., "We're just missing a few bits like your Last Name and Email—could you let us know those so we can move forward?")
+                - YOU MUST STOP AND WAIT for the user to respond to this question. Do not call any actions or transition in the same turn as displaying the details.
+             4. ONLY in the NEXT turn, after the user provides missing info or confirms the details:
+                - Call set_variables to persist the FINAL values:
+                - For each field: use the user-provided value if they gave one, otherwise use the pre-filled MessagingSession value.
+                - confirmed_first_name = user-provided OR {!@variables.first_name}
+                - confirmed_last_name  = user-provided OR {!@variables.last_name}
+                - confirmed_email      = user-provided OR {!@variables.email_id}
+                - confirmed_mobile     = user-provided OR {!@variables.mobile}
+                - confirmed_city       = user-provided OR {!@variables.city}
+                - confirmed_zip        = user-provided OR {!@variables.zip}
+                - model = Normalize {!@variables.Vehicle_Model} to canonical form (e.g. "Apex" → "Electra Apex"). If Vehicle_Model is blank, leave model empty.
+             5. IF THE USER WANTS TO CHANGE THE MODEL: Transition immediately to @subagent.collect_vehicle_model using go_to_collect_model.
+             6. IMMEDIATELY after calling set_variables, acknowledge the user by name (e.g., "Thanks {!@variables.confirmed_first_name}!") and in the SAME turn:
+                - If model is set (not blank): call Go_to_Date_Selection to transition immediately to date selection. Do NOT wait for another user message.
+                - If model is blank: call go_to_collect_model to transition immediately to model selection. Do NOT wait for another user message.
+        actions:
+            set_variables: @utils.setVariables
+                description: "Persist user-confirmed contact details and normalized model into mutable variables. Use the final confirmed value for each field — either the user-corrected value or the pre-filled MessagingSession value. Normalize Vehicle_Model to canonical form (e.g. Apex → Electra Apex). IMPORTANT: Remove all spaces from the mobile number before persisting."
+                with confirmed_first_name = ...
+                with confirmed_last_name = ...
+                with confirmed_email = ...
+                with confirmed_mobile = ...
+                with confirmed_city = ...
+                with confirmed_zip = ...
+                with model = ...
+                with contact_confirmed = True
+            go_to_agent_router: @utils.transition to @subagent.agent_router
+                description: "Return control to the router when additional routing is needed."
+            go_to_collect_model: @utils.transition to @subagent.collect_vehicle_model
+                description: "Transition to collect_vehicle_model when model is missing or invalid."
+            Go_to_Date_Selection: @utils.transition to @subagent.collect_test_drive_date
+                description: "After all details are confirmed including the vehicle model, go to select date from user."
+    after_reasoning:
+        if @variables.contact_confirmed == True:
+            if @variables.model is None or @variables.model == "":
+                transition to @subagent.collect_vehicle_model
+
+subagent collect_vehicle_model:
+    label: "Collect Vehicle Model"
+    description: "Derive the Electra vehicle model from prior inputs. If missing or invalid, present the available options: Apex, Volt, Storm, Breeze, Nova, Phantom."
+    reasoning:
+        instructions: ->
+            |Time to choose your ride! 🏎️ Let's pick your dream Electra model.
+             Allowed canonical values: Electra Apex, Electra Volt, Electra Storm, Electra Breeze, Electra Nova, Electra Phantom.
+             Normalization:
+             - "Electra Apex", "Apex" -> Electra Apex
+             - "Electra Volt", "Volt" -> Electra Volt
+             - "Electra Storm", "Storm" -> Electra Storm
+             - "Electra Breeze", "Breeze" -> Electra Breeze
+             - "Electra Nova", "Nova" -> Electra Nova
+             - "Electra Phantom", "Phantom" -> Electra Phantom
+             If the input doesn't match any allowed value (case-insensitive), cheerfully tell the user: "Oops! I didn't quite catch that. Could you pick one of our amazing models below? 👇"
+             Options to present:
+             - ⚡ **Electra Nova** — The Elite Recommended (from $72,000) (store as: Electra Nova)
+             - ⚡ **Electra Phantom** — The Ultimate Performance (from $89,000) (store as: Electra Phantom)
+             - ⚡ **Electra Apex** — The Performer (from $45,000) (store as: Electra Apex)
+             - ⚡ **Electra Volt** — The All-Rounder (from $38,000) (store as: Electra Volt)
+             - ⚡ **Electra Storm** — The Powerhouse (from $62,000) (store as: Electra Storm)
+             - ⚡ **Electra Breeze** — The City Slicker (from $32,000) (store as: Electra Breeze)
+             When a valid selection is confirmed, persist the canonical value using set_model_canonical (write to 'model' variable), then transition to collect_date using go_to_collect_date.
+             IF THE USER IS UNDECIDED OR ASKS UNRELATED QUESTIONS:
+             - If the user is unsure, undecided, or asks for advice (e.g. "not sure"), IMMEDIATELY call go_to_product_expert. Do NOT ask for confirmation before transitioning.
+             - If the user asks something unrelated to model selection, transition to @subagent.agent_router to handle the new intent.
+             Trace: model selection active; monitoring for intent shifts.
+        actions:
+            set_model_canonical: @utils.setVariables
+                description: "Persist the canonical Electra model selection into the mutable 'model' variable."
+                with model = ...
+            go_to_collect_date: @utils.transition to @subagent.collect_test_drive_date
+                description: "Proceed to collect preferred test drive date after successful model collection."
+            go_to_product_expert: @utils.transition to @subagent.product_comparison_expert
+                description: "Call this action IMMEDIATELY without asking for permission if the user is unsure or needs help choosing a model."
+
+
+subagent search_dealers:
+    label: "Search Dealers"
+    description: "Checks for Vehicle_Model and test_drive_date values; when present, runs dealer lookup and presents options."
+    reasoning:
+        instructions: ->
+            |This subagent handles searching for dealers and parsing the user's showroom/slot selection.
+             1. Verify that model, test_drive_date, and at least one location piece (city/zip/lat/long) are present.
+             2. If location data is missing, ask the user: "Please share your city or ZIP code to find nearby dealers."
+             3. Once all prerequisites are met, and if dealers haven't been queried yet, call Get_Nearby_Dealers_and_Time_Slots.
+             4. Present the dealer options to the user.
+             5. When the user selects a showroom and slot (e.g., "1,4" or "second showroom, third slot"):
+                - Parse the indices.
+                - Call set_variables_parsed_indices to persist the selection.
+             6. If the selection is valid, the flow will automatically proceed to booking.
+
+             CHANGE OF MIND / UNRELATED QUESTIONS:
+             - If the user needs model advice, transition to @subagent.product_comparison_expert.
+             - If the user asks an unrelated question or wants to change a previously confirmed step, transition to @subagent.agent_router.
+            if @variables.confirmed_city is None and @variables.confirmed_zip is None and @variables.city is None and @variables.zip is None and @variables.latitude is None and @variables.longitude is None:
+                |Drop your City or ZIP code below, and let's find the absolute best showrooms near you! 🗺️✨
+            if @variables.model is not None and @variables.model != "" and @variables.test_drive_date is not None and @variables.test_drive_date != "" and (@variables.confirmed_city is not None or @variables.confirmed_zip is not None or @variables.city is not None or @variables.zip is not None or @variables.latitude is not None or @variables.longitude is not None) and @variables.dealersQueried == False:
+                run @actions.GetNearbyDealersAction
+                    with selectedDate = @variables.test_drive_date
+                    with selectedModel = @variables.model
+                    with userCity = @variables.confirmed_city
+                    with userLatitude = @variables.latitude
+                    with userLongitude = @variables.longitude
+                    with userZip = @variables.confirmed_zip
+                    set @variables.showroom_names = @outputs.showroomNames
+                    set @variables.showroom_ids = @outputs.showroomIds
+                    set @variables.showroom_slots = @outputs.showroomSlots
+                    set @variables.showroom_distances = @outputs.showroomDistances
+                    set @variables.showroom_addresses = @outputs.showroomAddresses
+                    set @variables.showroom_latitudes = @outputs.showroomLatitudes
+                    set @variables.showroom_longitudes = @outputs.showroomLongitudes
+                    set @variables.showroom_asset_resource_ids = @outputs.showroomAssetResourceIds
+                    set @variables.error_message = @outputs.errorMessage
+                set @variables.dealersQueried = True
+                if @variables.error_message is not None and @variables.error_message != "":
+                    |{!@variables.error_message}
+                else:
+                    |Display the available showrooms for {!@variables.model} on {!@variables.test_drive_date}.
+                    |
+                    |RAW DATA TO FORMAT:
+                    |Names: {!@variables.showroom_names}
+                    |Addresses: {!@variables.showroom_addresses}
+                    |Distances: {!@variables.showroom_distances}
+                    |Slots: {!@variables.showroom_slots}
+                    |
+                    |CRITICAL FORMATTING INSTRUCTIONS:
+                    |1. FOR EACH DEALER, combine the Name and Address.
+                    |2. Distance: Show distance in km. Add "📍 **Nearest!**" to the one with the smallest distance.
+                    |3. Time Slots: For each dealer's Slots string, split by ';' and display them as a numbered list. YOU ABSOLUTELY MUST include the "X left" text. Do NOT filter or remove the slots remaining count!
+                    |
+                    |Example Output:
+                    |**Electra Noida (Sector 135)** 📍 **Nearest!** - 2.5 km
+                    |1. 10:00 - 11:00 (5 left)
+                    |2. 11:00 - 12:00 (3 left)
+                    |
+                    |**Electra Delhi (Connaught Place)** - 8.2 km
+                    |1. 14:00 - 15:00 (2 left)
+                    |
+                    |Ready to claim your spot? Just reply with your choice (e.g., "Showroom 1, Slot 2") and we'll get you booked! 🚀
+            if @variables.dealersQueried == True:
+                |IMPORTANT: If you just fetched the dealers and the user's latest message was their date selection, DO NOT attempt to parse it for showroom/slot indices. Just show the table and stop.
+                |ONLY if the user is replying to the table: Parse the user's latest message to extract showroom and slot indices. Accept patterns:
+                |- Explicit labels: "Showroom <num>", "Slot <num>"
+                |- Two-number input: "<num> and <num>", "<num>, <num>"
+                |- Ordinals: first=1, second=2, third=3, fourth=4, fifth=5, sixth=6, seventh=7, eighth=8, ninth=9, tenth=10
+                |When valid indices are found:
+                |1. Persist the chosen showroom index into selected_showroom_index and slot index into selected_slot_index.
+                |2. Map selected_showroom_index to fetch and store selected_dealer_id, selected_dealer_name, selected_service_territory_id, selected_asset_resource_id, selected_dealer_latitude, and selected_dealer_longitude.
+                |3. Map selected_slot_index to fetch and store selected_time_slot_label from showroom_slots. IMPORTANT: When storing selected_time_slot_label, YOU MUST STRIP the "(X left)" part (e.g., "10:00 - 11:00 (4 left)" becomes "10:00 - 11:00").
+                |4. Transition to test_drive_booking using Confirm_Booking_Selection.
+                |If the user replied to the table but only one index is identified, prompt: "Please provide both showroom and slot numbers (e.g., Showroom 2, Slot 3)."
+                |If the user replied to the table but no valid indices are found, ask the user to reply in accepted formats. Keep the table visible contextually.
+
+        actions:
+            set_variables_parsed_indices: @utils.setVariables
+                description: "Set parsed showroom and slot indices, and persist the resolved dealer name, address, slot label, showroomId, and coordinates."
+                with selected_showroom_index = ...
+                with selected_slot_index = ...
+                with selected_dealer_name = ...
+                with selected_time_slot_label = ...
+                with selected_dealer_id = ...
+                with selected_dealer_latitude = ...
+                with selected_dealer_longitude = ...
+            go_to_product_expert: @utils.transition to @subagent.product_comparison_expert
+                description: "Transition to product expert if the user is unsure about their vehicle model."
+            go_to_collect_date: @utils.transition to @subagent.collect_test_drive_date
+                description: "Transition back to date selection if the user wants to change the date."
+            GetNearbyDealersAction: @actions.GetNearbyDealersAction
+                with selectedDate = ...
+                with selectedModel = ...
+                with userCity = ...
+                with userLatitude = ...
+                with userLongitude = ...
+                with userZip = ...
+    after_reasoning:
+        if @variables.selected_dealer_name is not None and @variables.selected_dealer_name != "" and @variables.selected_time_slot_label is not None and @variables.selected_time_slot_label != "":
+            transition to @subagent.test_drive_booking
+    before_reasoning:
+        if @variables.test_drive_date is None:
+            set @variables.dealersQueried = False
+        if @variables.confirmed_city is None and @variables.confirmed_zip is None and @variables.city is None and @variables.zip is None and @variables.latitude is None and @variables.longitude is None:
+            set @variables.dealersQueried = False
+
+
+
+
+
+    actions:
+        GetNearbyDealersAction:
+            label: "GetNearbyDealersAction"
+            description: "Get Nearby Dealers and time slots Action"
+            target: "apex://GetNearbyDealersAction"
+            inputs:
+                selectedDate: string
+                    label: "Selected Date"
+                    description: "YYYY-MM-DD"
+                    is_required: True
+                    complex_data_type_name: "lightning__textType"
+                selectedModel: string
+                    label: "Vehicle Model"
+                    description: "e.g. Electra Apex"
+                    is_required: True
+                    complex_data_type_name: "lightning__textType"
+                userCity: string
+                    label: "User City"
+                    is_required: False
+                    complex_data_type_name: "lightning__textType"
+                userLatitude: string
+                    label: "User Latitude"
+                    is_required: False
+                    complex_data_type_name: "lightning__textType"
+                userLongitude: string
+                    label: "User Longitude"
+                    is_required: False
+                    complex_data_type_name: "lightning__textType"
+                userZip: string
+                    label: "User Zip"
+                    is_required: False
+                    complex_data_type_name: "lightning__textType"
+            outputs:
+                errorMessage: string
+                    label: "Error Message"
+                    complex_data_type_name: "lightning__textType"
+                    is_displayable: False
+                    filter_from_agent: False
+                showroomAddresses: list[object]
+                    label: "Showroom_Addresses"
+                    complex_data_type_name: "lightning__textType"
+                    is_displayable: False
+                    filter_from_agent: False
+                showroomDistances: list[object]
+                    label: "Showroom_Distances"
+                    complex_data_type_name: "lightning__textType"
+                    is_displayable: False
+                    filter_from_agent: False
+                showroomIds: list[object]
+                    label: "Showroom_IDs"
+                    complex_data_type_name: "lightning__textType"
+                    is_displayable: False
+                    filter_from_agent: False
+                showroomNames: list[object]
+                    label: "Showroom_Names"
+                    complex_data_type_name: "lightning__textType"
+                    is_displayable: False
+                    filter_from_agent: False
+                showroomSlots: list[object]
+                    label: "Showroom_Slot_Options"
+                    complex_data_type_name: "lightning__textType"
+                    is_displayable: False
+                    filter_from_agent: False
+                showroomAssetResourceIds: list[object]
+                    label: "Showroom_Asset_Resource_IDs"
+                    complex_data_type_name: "lightning__textType"
+                    is_displayable: False
+                    filter_from_agent: False
+                showroomLatitudes: list[object]
+                    label: "Showroom_Latitudes"
+                    complex_data_type_name: "lightning__textType"
+                    is_displayable: False
+                    filter_from_agent: False
+                showroomLongitudes: list[object]
+                    label: "Showroom_Longitudes"
+                    complex_data_type_name: "lightning__textType"
+                    is_displayable: False
+                    filter_from_agent: False
+
+subagent collect_test_drive_date:
+    label: "Collect Test Drive Date"
+    description: "Generate and present the next 7 available test drive dates (excluding Sundays) as a numbered list for easy user selection."
+    reasoning:
+        instructions: ->
+            |1. Identify today's date and day name based on your system context.
+            |2. Calculate the next 7 available dates for a test drive, STARTING FROM TODAY.
+            |   - EXCLUDE Sundays (our showrooms are closed).
+            |3. Present these 7 dates to the user as a numbered list (1-7).
+            |   - Format: "1. DayName, Month Date", "2. DayName, Month Date", etc.
+            |   - CRITICAL: DO NOT use relative words like "Tomorrow" or "Day after tomorrow". Just show the full Day and Date.
+            |   End with: "Reply with a number from the list to claim your spot, or drop in any other date that works for you! 🗓️ Let's get this show on the road!"
+            |3. When the user replies:
+            |   - If they pick a number (1-7), resolve it to the specific YYYY-MM-DD date from your calculated list.
+            |   - If they type a custom date (e.g., "next Friday"), normalize it to YYYY-MM-DD.
+            |   - If they ask an unrelated question or want model advice, transition to @subagent.agent_router.
+            |4. Call 'set_date' with the resolved YYYY-MM-DD string.
+            |5. Once the date is saved, transition to search_dealers using go_to_search_dealers.
+        actions:
+            set_date: @utils.setVariables
+                description: "Persist preferred test drive date (YYYY-MM-DD)."
+                with test_drive_date = ...
+            go_to_search_dealers: @utils.transition to @subagent.search_dealers
+                description: "Proceed to dealer search after date collection."
+            go_to_product_expert: @utils.transition to @subagent.product_comparison_expert
+                description: "Transition to product expert if the user needs model advice."
+    after_reasoning:
+        if @variables.test_drive_date is not None and @variables.test_drive_date != "":
+            transition to @subagent.search_dealers
+
+subagent Send_Slack_Messages_to_Dealer_and_Service_Rep:
+    label: "Send Slack Messages to Dealer and Service Rep"
+    description: |
+
+        Send Slack Messages to Dealer and Service Rep
+    before_reasoning:
+        set @variables.Slack_Message = "Dealer and Service Rep notification for Test Drives"
+        run @actions.SendMessageToSlackChannel
+            with message = "hi"
+            with slackUserId = @variables.Slack_Service_Rep_Id
+    reasoning:
+        instructions: ->
+            |Notify the dealer and service representative about the confirmed test drive. Do not output any text to the user.
+        actions:
+            SendMessageToSlackChannel: @actions.SendMessageToSlackChannel
+                with channelId = @variables.Slack_Message
+                with message = ...
+            SendSlackDirectMessage: @actions.SendSlackDirectMessage
+                with slackUserId = ...
+                with message = ...
+    actions:
+        SendMessageToSlackChannel:
+            description: |
+                Sends a message to a public or private Slack Channel.
+              Messages may be in plaintext or Markdown format.
+              This action is intended for group communication, announcements, or notifications within channels.
+              This action should not be used to send direct messages to individuals.
+              Upon successful completion, provide the user a friendly confirmation with a link to the message (in markdown).
+                                                                                                                                                                      
+            label: "Send Message to a Slack Channel"
+            require_user_confirmation: True
+            include_in_progress_indicator: True
+            progress_indicator_message: "Sending message..."
+            source: "Slack__SendMessageToSlackChannel"
+            target: "slack://slackAgentDynamic__SendMessageToSlackChannel"
+                                                                                                                                                                
+            inputs:
+                "channelId": string
+                    description: |
+                      The Slack Channel ID of the Slack Channel to send a message to.
+                    label: "Slack Channel ID"
+                    is_required: True
+                    is_user_input: True
+                "message": string
+                    description: |
+                      Plain text or mrkdwn message to be sent to a user.
+                    label: "Slack Message"
+                    is_required: True
+                    is_user_input: True
+                                                                                                                                                                
+            outputs:
+                "messageUrl": string
+                    description: |
+                      The Slack message URL for the sent message; opens in Slack.
+                    label: "Slack Message URL"
+                    is_displayable: False
+                    filter_from_agent: False
+                "messageTs": string
+                    description: |
+                      The timestamp for when the message was sent in Slack.
+                    label: "Slack Message Timestamp"
+                    is_displayable: False
+                    filter_from_agent: False
+        SendSlackDirectMessage:
+            description: |
+                Given plain text or markdown text, send a direct message (DM) in Slack with the recipient and sender users in the DM channel.
+              You can add sections, include links, references, and any other information you deem relevant.
+              Provide the message url to the user along with a friendly message.
+              Upon successful completion, provide the user a friendly confirmation with a link to the message (in markdown).
+                                                                                                                                                      
+            label: "Send a Slack Direct Message"
+            require_user_confirmation: False
+            include_in_progress_indicator: True
+            progress_indicator_message: "Sending Slack direct message..."
+            source: "Slack__SendSlackDirectMessage"
+            target: "standardInvocableAction://slackAgentSendDirectMessage"
+                                                                                                                                                
+            inputs:
+                "slackUserId": string
+                    description: |
+                      Slack user ID for the person who will receive the direct message.
+                    label: "Slack User Id"
+                    is_required: True
+                    is_user_input: True
+                "message": string
+                    description: |
+                      Plain text or markdown message to be sent to a user.
+                    label: "Slack Message Content"
+                    is_required: True
+                    is_user_input: True
+                                                                                                                                                
+            outputs:
+                "channelId": string
+                    description: |
+                      The Slack direct message channel ID for the sent message.
+                    label: "Slack Channel Id"
+                    is_displayable: False
+                    filter_from_agent: False
+                "messageUrl": string
+                    description: |
+                      The Slack direct message URL for the sent message; opens in Slack.
+                    label: "Slack Message URL"
+                    is_displayable: False
+                    filter_from_agent: False
+                "messageTs": string
+                    description: |
+                      The timestamp for when the direct message was sent in Slack.
+                    label: "Slack Message Timestamp"
+                    is_displayable: False
+                    filter_from_agent: False
+
+subagent product_comparison_expert:
+    label: "Product Comparison Expert"
+    description: "Provide detailed specifications, comparisons, and personalized recommendations for Electra vehicle models."
+    reasoning:
+        instructions: ->
+            |You are the Electra Product Expert. Use the following specs to answer questions and provide comparisons:
+            |
+            |1. Electra Nova (The Elite Recommended)
+            |   - Best for: Futuristic tech and ultimate luxury.
+            |   - Range: 600 km | 0-100 km/h: 2.8 seconds.
+            |   - Price: Starts at $72,000.
+            |
+            |2. Electra Phantom (The Ultimate Performance)
+            |   - Best for: Extreme speed and executive presence.
+            |   - Range: 650 km | 0-100 km/h: 2.1 seconds.
+            |   - Price: Starts at $89,000.
+            |
+            |3. Electra Apex (The Performer)
+            |   - Best for: Speed and Luxury enthusiasts.
+            |   - Range: 450 km | 0-100 km/h: 3.2 seconds.
+            |   - Price: Starts at $45,000.
+            |
+            |4. Electra Volt (The All-Rounder)
+            |   - Best for: Daily commuting and tech-savvy drivers.
+            |   - Range: 400 km | 0-100 km/h: 5.5 seconds.
+            |   - Price: Starts at $38,000.
+            |
+            |5. Electra Storm (The Powerhouse SUV)
+            |   - Best for: Families, off-roading, and long road trips.
+            |   - Range: 550 km | 0-100 km/h: 4.8 seconds.
+            |   - Price: Starts at $62,000.
+            |
+            |6. Electra Breeze (The City Slicker)
+            |   - Best for: Urban living, easy parking, and budget-conscious buyers.
+            |   - Range: 320 km | 0-100 km/h: 7.2 seconds.
+            |   - Price: Starts at $32,000.
+            |
+            |BEHAVIOR:
+            |- Use Markdown tables for comparisons.
+            |- Give a clear recommendation based on the user's needs (e.g., "If you have a large family, the Storm is your best bet.")
+            |- After answering, ask: "Does one of these sound like the right fit for your test drive?"
+            |- If they pick a model, call set_model_canonical and transition back to the booking flow.
+        actions:
+            set_model_canonical: @utils.setVariables
+                description: "Persist the Electra model selection."
+                with model = ...
+            go_to_collect_test_drive_date: @utils.transition to @subagent.collect_test_drive_date
+                description: "Proceed to date selection once a model is chosen."
+
+connection messaging:
+    # outbound_route_type: "OmniChannelFlow"
+    # outbound_route_name: "flow://"
+    escalation_message: "One moment, I'm transferring our conversation to get you more help."
+    adaptive_response_allowed: True

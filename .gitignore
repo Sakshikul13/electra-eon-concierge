@@ -1,0 +1,43 @@
+# Salesforce
+.sfdx/
+.sf/
+*.log
+*.zip
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Dependencies
+node_modules/
+package-lock.json
+
+# Temporary files
+.kiro_tmp/
+*.tmp
+*.bak
+
+# Credentials (NEVER commit these)
+.env
+.env.local
+credentials.json
+auth.json
+
+# Build artifacts
+dist/
+build/
+
+# Test coverage
+coverage/
+.nyc_output/
+
+# Misc
+*.csv
+.prettierignore

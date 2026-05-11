@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Package xmlns="http://soap.sforce.com/2006/04/metadata">
+    <!-- Apex Classes for Agent -->
+    <types>
+        <members>AgentInputController</members>
+        <members>BookTestDriveAction</members>
+        <members>DealershipRoutingService</members>
+        <members>DealerSlotController</members>
+        <members>GetNearbyDealersAction</members>
+        <members>GetDealerBookingsAction</members>
+        <members>SendSMSAction</members>
+        <members>TwilioSMSService</members>
+        <members>TestDriveBookingController</members>
+        <members>TestDriveNotificationService</members>
+        <name>ApexClass</name>
+    </types>
+
+    <!-- Lightning Web Components -->
+    <types>
+        <members>agentChatLauncher</members>
+        <members>dealerSlotPicker</members>
+        <members>userInfoForm</members>
+        <name>LightningComponentBundle</name>
+    </types>
+
+    <!-- Flows -->
+    <types>
+        <members>Book_Test_Drive</members>
+        <members>BookTestDRIVE1</members>
+        <members>Confirm_Location_Flow</members>
+        <members>DriveTheDream_TestDrive</members>
+        <members>Route_To_Test_Drive_Agent</members>
+        <members>Send_Confirmation_SMS_Mail</members>
+        <name>Flow</name>
+    </types>
+
+    <!-- Custom Objects -->
+    <types>
+        <members>TestDrive__c</members>
+        <members>Test_Drive__c</members>
+        <name>CustomObject</name>
+    </types>
+
+    <!-- Custom Fields -->
+    <types>
+        <members>Lead.Account_Lead__c</members>
+        <members>MessagingSession.first_name__c</members>
+        <members>MessagingSession.last_name__c</members>
+        <members>MessagingSession.city__c</members>
+        <members>MessagingSession.latitude__c</members>
+        <members>MessagingSession.longitude__c</members>
+        <members>MessagingSession.Vehicle_Model__c</members>
+        <members>MessagingSession.zip__c</members>
+        <members>TestDrive__c.AssignedDealership__c</members>
+        <members>TestDrive__c.Available_Slots__c</members>
+        <members>TestDrive__c.BookingSource__c</members>
+        <members>TestDrive__c.CustomerEmail__c</members>
+        <members>TestDrive__c.CustomerPhone__c</members>
+        <members>TestDrive__c.Lead__c</members>
+        <members>TestDrive__c.PreferredChannel__c</members>
+        <members>TestDrive__c.PreferredDate__c</members>
+        <members>TestDrive__c.PreferredTime__c</members>
+        <members>TestDrive__c.Status__c</members>
+        <members>TestDrive__c.VehicleModel__c</members>
+        <members>TestDrive__c.ZipCode__c</members>
+        <members>Test_Drive__c.Lead__c</members>
+        <members>Test_Drive__c.Mobile_Number__c</members>
+        <members>Test_Drive__c.Model_Interested__c</members>
+        <members>Test_Drive__c.Pincdoe__c</members>
+        <members>Test_Drive__c.Status__c</members>
+        <members>Test_Drive__c.Test_Drive_Date_Time__c</members>
+        <members>Account.Preferred_Vehicle__c</members>
+        <name>CustomField</name>
+    </types>
+
+    <!-- Custom Metadata Types -->
+    <types>
+        <members>TwilioConfig.Default</members>
+        <name>CustomMetadata</name>
+    </types>
+
+    <!-- Bot -->
+    <types>
+        <members>Agentforce_Service_Agent</members>
+        <name>Bot</name>
+    </types>
+
+    <!-- Bot Version -->
+    <types>
+        <members>Agentforce_Service_Agent.v1</members>
+        <name>BotVersion</name>
+    </types>
+
+    <!-- Custom Application -->
+    <types>
+        <members>Test_Drive_Booking</members>
+        <name>CustomApplication</name>
+    </types>
+
+    <version>60.0</version>
+</Package>
