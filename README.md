@@ -30,7 +30,7 @@
 - **Twilio** - SMS & WhatsApp messaging
 - **Slack API** - Real-time dealer notifications
 - **Lightning Web Components** - UI components for chat interface
-- **Service Cloud** - Service Appointments & Resource Management
+- **Automotive Cloud** - Service Appointments & Resource Management
 
 ### Core Components
 
@@ -53,6 +53,27 @@
 - `Send_Confirmation_SMS_Mail` - Email & SMS notifications
 - `Book_Test_Drive` - Booking workflow
 - `Route_To_Test_Drive_Agent` - Agent routing
+
+#### Salesforce Objects & Configuration
+
+**Custom Objects:**
+- `TwilioConfig__mdt` - Custom metadata for Twilio credentials (Account SID, Auth Token, Phone Number)
+
+**Standard Objects Extended:**
+- `Account` - Dealer records with custom field `DealerEmail__c`
+- `MessagingSession` - Pre-filled customer data (First Name, Last Name, Email, Mobile, City, ZIP, Latitude, Longitude, Vehicle Model)
+- `ServiceAppointment` - Test drive appointments with custom record type `Test_Drive_Appointment`
+- `ServiceTerritory` - Dealer service territories with geolocation
+- `ServiceResource` - Drivers and demo car assets
+- `TimeSlot` - Available appointment time slots per dealer
+- `Lead` - Customer leads created during booking
+- `Opportunity` - Sales opportunities linked to test drives
+- `Asset` - Demo vehicles linked to dealers
+- `OperatingHours` - Dealer business hours
+- `OperatingHoursHoliday` - Holiday closures
+
+**Permission Sets:**
+- `Agent_Run_Flows` - Restricts agent user access to specific flows and objects
 
 ---
 
